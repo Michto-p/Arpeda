@@ -318,24 +318,31 @@
   <canvas id="arCanvas"></canvas>
   <div class="ar-hud">
     <div class="ar-top">
-      <div class="ar-logo">Élec<span>Studio</span> RA</div>
-      <div class="ar-sp"></div>
-      <button class="ahb on" id="bZ" onclick="arTog('zones')">🌡</button>
-      <button class="ahb on" id="bE" onclick="arTog('elec')">⚡</button>
-      <button class="ahb on" id="bW" onclick="arTog('walls')">🏠</button>
-      <button class="ahb" onclick="closeAR()">✕</button>
+      <button class="ar-x" onclick="closeAR()" aria-label="Fermer la RA">✕</button>
+      <div class="ar-steps">
+        <div class="ar-step on" data-s="0"><i>1</i><span>Point A</span></div>
+        <div class="ar-line"></div>
+        <div class="ar-step" data-s="1"><i>2</i><span>À 1 m</span></div>
+        <div class="ar-line"></div>
+        <div class="ar-step" data-s="2"><i>3</i><span>Explorer</span></div>
+      </div>
     </div>
-    <div class="ar-status"><span class="sdt scan" id="arDot"></span><span id="arSt">Init…</span></div>
+    <div class="ar-msg"><span class="sdt scan" id="arDot"></span><span id="arSt">Init…</span></div>
+    <div class="ar-leg" id="arLeg">
+      <span><i style="background:rgba(220,38,38,.85)"></i>V0</span>
+      <span><i style="background:rgba(245,158,11,.85)"></i>V1</span>
+      <span><i style="background:rgba(37,99,235,.85)"></i>V2</span>
+    </div>
     <div id="xhair"><div id="xring"></div></div>
-    <div class="ar-leg">
-      <div class="ll"><div class="ld" style="background:rgba(220,38,38,.8)"></div>Z0</div>
-      <div class="ll"><div class="ld" style="background:rgba(245,158,11,.75)"></div>Z1 ≤60cm</div>
-      <div class="ll"><div class="ld" style="background:rgba(37,99,235,.7)"></div>Z2 ≤120cm</div>
-    </div>
-    <div class="ar-info" id="arInfo">—</div>
-    <div class="ar-vol" id="arVol"></div>
 
-    <!-- Settings panel -->
+    <div class="ar-rail" id="arRail">
+      <button class="ar-tg on" id="bZ" onclick="arTog('zones')"><b>🌡</b><span>Volumes</span></button>
+      <button class="ar-tg on" id="bE" onclick="arTog('elec')"><b>⚡</b><span>Appareils</span></button>
+      <button class="ar-tg on" id="bW" onclick="arTog('walls')"><b>🏠</b><span>Murs</span></button>
+    </div>
+
+    <div class="ar-card" id="arCard" style="display:none"></div>
+
     <div class="ar-settings" id="arSet" style="display:none">
       <div class="ar-set-row">
         <div class="ar-set-l">Échelle</div>
@@ -355,10 +362,12 @@
     </div>
 
     <div class="ar-bot">
-      <button class="ahb" onclick="closeAR()">← Plan</button>
-      <button class="ahb" id="arPlace" onclick="arPlaceObj()">📍 Tap 1</button>
-      <button class="ahb" onclick="arReanchor()">↺</button>
-      <button class="ahb" id="bSet" onclick="toggleArSet()">⚙️</button>
+      <button class="ar-main" id="arPlace" onclick="arPlaceObj()">📍 Poser le point A</button>
+      <div class="ar-tools" id="arTools" style="display:none">
+        <button class="ar-tool" onclick="arReanchor()"><b>↺</b><span>Recaler</span></button>
+        <button class="ar-tool" id="arLightBtn" onclick="arToggleLights()"><b>💡</b><span>Lumières</span></button>
+        <button class="ar-tool" id="bSet" onclick="toggleArSet()"><b>⚙️</b><span>Réglages</span></button>
+      </div>
     </div>
   </div>
 </div>

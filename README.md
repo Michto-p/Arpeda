@@ -35,6 +35,14 @@ Plan à l'échelle façon logiciel d'architecte : murs à l'épaisseur réelle (
 - **Confort** : annuler/refaire 100 niveaux (`Ctrl+Z` / `Ctrl+Y`), copier/coller, `Suppr`, flèches, molette + `Espace` pour la vue, `?` pour la liste des raccourcis.
 - **Onglets** : Plan, 3D, Vérification (score et rapport), Exercice.
 
+### RA sur téléphone : interface et interactions
+
+L'écran RA suit trois étapes affichées en haut (**1 Point A → 2 À 1 m → 3 Explorer**), avec un bouton principal large et un message d'aide. Une fois le modèle ancré :
+
+- **Toucher un interrupteur** l'actionne : les luminaires (plafonniers, spots, appliques, miroir éclairé) s'allument avec leur halo de lumière ; un second toucher les éteint (bouton « 💡 Lumières » aussi).
+- **Toucher n'importe quel appareil ou meuble électrique** ouvre sa fiche : hauteur, IP, classe, volume, distance à l'eau et verdict NF C 15-100 (en exercice, seuls le numéro et les caractéristiques apparaissent, jamais le verdict ni les volumes).
+- Boutons de droite : afficher/masquer volumes, appareils, murs. En bas : recaler, lumières, réglages (échelle, rotation, hauteur).
+
 ### Repère RA (point A + point à 1 m)
 
 Sur le plan, le repère (A et la direction vers B, à 1 m) se pose avec `A` ou en glissant les marqueurs ; par défaut : premier sommet du premier mur. Sur le chantier :

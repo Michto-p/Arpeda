@@ -68,7 +68,8 @@ async function startAR(){
     alert('Erreur AR: '+e.message); return;
   }
 
-  arDynVbo=null; arZoneCells=null;
+  arDynVbo=null; arZoneCells=null; arSel=null; arLights=false;
+  { const c=document.getElementById('arCard'); if(c) c.style.display='none'; const lb=document.getElementById('arLightBtn'); if(lb) lb.classList.remove('on'); }
   arSetSt(arMsgA(),'scan');
   arAnchorStep=0; arA=null; arB=null; arAnchored=false; arSceneScale=1; arRotY=0;
   arUpdBtn();
@@ -78,7 +79,7 @@ async function startAR(){
     arBackScreen();
     arSes=null; arBuilt=false;
   });
-  arSes.addEventListener('select', arOnTap);
+  arSes.addEventListener('select', arOnSelect);
 
   // ⚠️ CRITIQUE pour la caméra :
   // alpha:true permet à la caméra de transparaître à travers les pixels non dessinés
@@ -159,7 +160,7 @@ function arLock(){
   arAnchorX=arA.x; arAnchorY=arA.y; arAnchorZ=arA.z;
   arAnchored=true; arAnchorStep=2;
   arStopHit();
-  arSetSt('Modèle ancré 1:1 ✓ — ⚙️ pour affiner','go');
+  arSetSt('Modèle ancré 1:1 — touchez un interrupteur ou un appareil','go');
   arUpdBtn();
   if(navigator.vibrate) try{ navigator.vibrate(60); }catch{}
   const rsc=document.getElementById('arRSc'), rry=document.getElementById('arRRy');
@@ -185,6 +186,95 @@ function arUpdateSnap(){
   } else { arStableSince=0; arLastDir=null; }
 }
 
+// ════════════════════════════════
+//  INTERACTION : toucher un appareil (interrupteur → lumières, fiche d'appareil)
+// ════════════════════════════════
+let arSel=null, arLights=false;
+
+// Un tap : avant l'ancrage il pose les points A/B ; ensuite il sélectionne un appareil
+function arOnSelect(ev){
+  if(arAnchored) arPick(ev); else arOnTap();
+}
+
+// Position monde (m) d'un point du plan (x, y) à la hauteur h
+function arWorldOf(x, y, h){
+  const ref=getArRef().a, sc=arSceneScale;
+  const lx=(x-ref.x)*sc, lz=(y-ref.y)*sc, c=Math.cos(arRotY), s=Math.sin(arRotY);
+  return [arAnchorX+lx*c+lz*s, arAnchorY+arOffY+h, arAnchorZ-lx*s+lz*c];
+}
+
+// Éléments touchables : appareillage et meubles électriques, avec un rayon de tolérance (≈ pointe du doigt)
+function arTargets(){
+  const out=[], k=Math.max(1,arSceneScale);
+  for(const e of SC.electrique){
+    const c=CAT_EL[e.type]; if(!c) continue;
+    out.push({kind:'el', id:e.id, x:e.x, y:e.y, h:e.h, r:(c.mount==='wall'?0.17:0.24)*k});
+  }
+  for(const m of SC.meubles){
+    const c=CAT_MEUBLE[m.type]; if(!c||!c.elec) continue;
+    out.push({kind:'meu', id:m.id, x:m.x, y:m.y, h:m.z+m.hgt/2, r:(0.42*Math.max(c.w,c.d,m.hgt)+0.06)*k});
+  }
+  return out;
+}
+
+function arPick(ev){
+  if(!ev || !ev.frame || !ev.inputSource || !ev.inputSource.targetRaySpace) return;
+  const pose=ev.frame.getPose(ev.inputSource.targetRaySpace, arRef); if(!pose) return;
+  const m=pose.transform.matrix, o=[m[12],m[13],m[14]];
+  let d=[-m[8],-m[9],-m[10]]; const l=Math.hypot(d[0],d[1],d[2])||1; d=[d[0]/l,d[1]/l,d[2]/l];
+  let best=null;
+  for(const c of arTargets()){
+    const w=arWorldOf(c.x,c.y,c.h), v=[w[0]-o[0],w[1]-o[1],w[2]-o[2]];
+    const t=v[0]*d[0]+v[1]*d[1]+v[2]*d[2]; if(t<0.05) continue;       // derrière la caméra
+    const miss=Math.hypot(o[0]+d[0]*t-w[0], o[1]+d[1]*t-w[1], o[2]+d[2]*t-w[2]);
+    if(miss>c.r) continue;
+    const score=miss/c.r;                                               // le plus petit objet visé gagne
+    if(!best || score<best.score) best={...c,score};
+  }
+  if(!best){ arSel=null; arCard(); return; }
+  arSel={kind:best.kind, id:best.id};
+  const e = best.kind==='el' ? SC.electrique.find(x=>x.id===best.id) : null;
+  if(e && e.type==='inter') arToggleLights();                           // interrupteur : actionné
+  if(navigator.vibrate) try{ navigator.vibrate(25); }catch{}
+  arCard();
+}
+
+function arToggleLights(force){
+  arLights = (typeof force==='boolean') ? force : !arLights;
+  const b=document.getElementById('arLightBtn'); if(b) b.classList.toggle('on', arLights);
+  arSetSt(arLights ? 'Éclairage allumé' : 'Éclairage éteint', arLights?'go':'ok');
+  if(arSel) arCard();
+}
+
+function arCard(){
+  const card=document.getElementById('arCard'); if(!card) return;
+  if(!arSel){ card.style.display='none'; return; }
+  const isEl=arSel.kind==='el';
+  const e=isEl ? SC.electrique.find(x=>x.id===arSel.id) : SC.meubles.find(x=>x.id===arSel.id);
+  const cat=e && (isEl ? CAT_EL[e.type] : CAT_MEUBLE[e.type]);
+  if(!e||!cat){ card.style.display='none'; arSel=null; return; }
+  const n=EXO.active ? exoNum(e) : 0;        // numéro de l'exercice, sinon rien
+  const lines=[ isEl ? `Hauteur ${e.h.toFixed(2)} m` : `Bas à ${e.z.toFixed(2)} m · haut. ${e.hgt.toFixed(2)} m`, `${e.ip} · classe ${e.cl}` ];
+  let verdict='';
+  if(!hideChecks()){
+    const zone = isEl ? e.zone : meubleZone(e);
+    lines.push(zone==='hors' ? 'Hors volume' : 'Volume '+zone);
+    if(isEl && isFinite(e.distCm) && e.distCm<400) lines.push(`${Math.round(e.distCm)} cm de l'eau`);
+    const r = isEl ? checkEl(e) : checkMeuble(e);
+    verdict = r.errs.length ? r.errs.map(x=>`<div class="er">✖ ${x}</div>`).join('')
+            : r.warns.length ? r.warns.map(x=>`<div class="wn">⚠ ${x}</div>`).join('')
+            : '<div class="ok">✔ Conforme NF C 15-100</div>';
+  }
+  const act = (isEl && e.type==='inter') ? `<button class="act" onclick="arToggleLights()">💡 Éclairage : ${arLights?'allumé — éteindre':'éteint — allumer'}</button>` : '';
+  card.innerHTML=`<h3><span>${cat.ico}</span>${cat.label}${n?`<em>n°${n}</em>`:''}</h3><div class="kv">${lines.join(' · ')}</div>${verdict}${act}`;
+  card.style.display='block';
+}
+
+function arLegend(){
+  const l=document.getElementById('arLeg'); if(!l) return;
+  l.style.display = (arAnchored && arLayers.zones && !hideZones()) ? 'flex' : 'none';
+}
+
 function arPlaceObj(){ arOnTap(); }
 function arReanchor(){
   arAnchored=false; arAnchorStep=0; arA=null; arB=null;
@@ -205,13 +295,17 @@ function toggleArSet(){
 function arTog(k){
   arLayers[k]=!arLayers[k];
   document.getElementById('b'+k[0].toUpperCase()).classList.toggle('on',arLayers[k]);
+  arLegend();
 }
 function closeAR(){ if(arSes) arSes.end(); }
 function arUpdBtn(){
-  const b=document.getElementById('arPlace');
-  if(arAnchorStep===0){ b.textContent='📍 Point A'; b.style.background=''; }
-  else if(arAnchorStep===1){ b.textContent='📐 Point B'; b.style.background='rgba(167,139,250,.5)'; }
-  else { b.textContent='✓ Ancré'; b.style.background='rgba(34,197,94,.5)'; }
+  const m=document.getElementById('arPlace'), t=document.getElementById('arTools'), rail=document.getElementById('arRail');
+  document.querySelectorAll('.ar-step').forEach(st=>{ const i=+st.dataset.s; st.classList.toggle('on', i===arAnchorStep); st.classList.toggle('done', i<arAnchorStep); });
+  const done=arAnchorStep>=2;
+  m.style.display=done?'none':''; t.style.display=done?'flex':'none'; rail.style.display=done?'flex':'none';
+  document.getElementById('xhair').style.display=done?'none':'';   // après l'ancrage, le tap vise sous le doigt
+  if(!done) m.textContent = arAnchorStep===0 ? '📍 Poser le point A' : '📐 Valider le point B';
+  arLegend();
 }
 function arSetSt(t,type){
   document.getElementById('arSt').textContent=t;
@@ -635,8 +729,21 @@ function arLoop(t,frame){
       const r=checkMeuble(m);
       const col=hideChecks()?c.col:r.errs.length?COL_ERR:r.warns.length?[1.0,0.7,0.25]:c.col;
       const mm=AM.mul(wM(m.x,m.z+m.hgt/2,m.y), AM.mul(AM.RY(-(m.rot||0)), AM.S(c.w*sc,m.hgt,c.d*sc)));
-      arDM(proj,viewM,mm,arGeo.cube,0.9,col);
+      const lit = arLights && m.type==='miroir';
+      arDM(proj,viewM,mm,arGeo.cube,0.9,lit?[0.97,0.98,1.0]:col);
+      if(lit) arDM(proj,viewM,AM.mul(wM(m.x,m.z+m.hgt/2,m.y), AM.mul(AM.RY(-(m.rot||0)), AM.S(c.w*1.3*sc,m.hgt*1.35,0.14*sc))),arGeo.cube,0.13,[1,1,0.92]);
+      if(arSel && arSel.kind==='meu' && arSel.id===m.id){
+        const pulse=0.22+0.14*Math.sin(arFrameN*0.12);
+        arDM(proj,viewM,AM.mul(wM(m.x,m.z+m.hgt/2,m.y), AM.mul(AM.RY(-(m.rot||0)), AM.S((c.w+0.1)*sc,m.hgt+0.1,(c.d+0.1)*sc))),arGeo.cube,pulse,[0.3,0.85,1]);
+      }
     }
+
+    // Lueur d'un luminaire allumé (3 coques translucides + tache de lumière au sol)
+    const arGlow=(x,y,z,floor)=>{
+      arBox(x,y-0.15,z,0.45,0.35,0.45,0.16,[1,0.93,0.55]);
+      arBox(x,y-0.30,z,0.85,0.65,0.85,0.09,[1,0.93,0.55]);
+      if(floor) arBox(x,0.02,z,1.7,0.01,1.7,0.13,[1,0.93,0.55]);
+    };
 
     // ── ÉLECTRIQUE ──
     if(arLayers.elec){
@@ -648,8 +755,19 @@ function arLoop(t,frame){
         if(c.mount==='wall' && typeof e.rot==='number'){
           const base=AM.mul(wM(e.x,e.h,e.y), AM.RY(-e.rot));
           arDM(proj,viewM,AM.mul(base,AM.mul(AM.T(0,0,c.pd/2*sc),AM.S(c.pw*sc,c.ph,c.pd*sc))),arGeo.cube,0.98,hideChecks()?[0.93,0.93,0.95]:[0.93,0.93,0.95]);
-          arDM(proj,viewM,AM.mul(base,AM.mul(AM.T(0,0,(c.pd+0.002)*sc),AM.S(c.pw*0.55*sc,c.ph*0.55,0.004*sc))),arGeo.cube,0.98,tint);
+          arDM(proj,viewM,AM.mul(base,AM.mul(AM.T(0,0,(c.pd+0.002)*sc),AM.S(c.pw*0.55*sc,c.ph*0.55,0.004*sc))),arGeo.cube,0.98,(e.type==='applique'&&arLights)?[1,0.93,0.55]:tint);
+          if(e.type==='applique' && arLights) arGlow(e.x,e.h,e.y,false);
+          if(arSel && arSel.kind==='el' && arSel.id===e.id){
+            const pulse=0.30+0.18*Math.sin(arFrameN*0.12);
+            arDM(proj,viewM,AM.mul(base,AM.mul(AM.T(0,0,0.05*sc),AM.S((c.pw+0.07)*sc,c.ph+0.07,(c.pd+0.09)*sc))),arGeo.cube,pulse,[0.3,0.85,1]);
+          }
           continue;
+        }
+        const lamp = (e.type==='dcl'||e.type==='spot'||e.type==='hublot');
+        if(lamp && arLights){ arBox(e.x, e.h, e.y, 0.16, 0.05, 0.16, 1.0, [1,0.95,0.6]); arGlow(e.x,e.h,e.y,true); }
+        if(arSel && arSel.kind==='el' && arSel.id===e.id){
+          const pulse=0.30+0.18*Math.sin(arFrameN*0.12);
+          arBox(e.x, e.h, e.y, 0.30, 0.22, 0.30, pulse, [0.3,0.85,1]);
         }
         // Boîtier principal
         arBox(e.x, e.h, e.y, 0.10, 0.04, 0.10, 0.95, tint);
@@ -673,19 +791,14 @@ function arLoop(t,frame){
     else if(arHitOK) ring.style.borderColor='#22c55e';
     else ring.style.borderColor='rgba(255,255,255,.4)';
 
-    document.getElementById('arInfo').textContent=
-      `${SC.sanitaires.length} san · ${SC.electrique.length} él · ×${arSceneScale.toFixed(2)}`;
-    if(arAnchored && !hideChecks()) updateVolBox();
   }
 }
 
-function updateVolBox(){
-  const v=calcVols();
-  document.getElementById('arVol').innerHTML=`
-    <div class="vt">Volumes</div>
-    <div class="vr"><span class="vk">Pièce</span><span class="vv">${v.roomVol.toFixed(2)}m³</span></div>
-    <div class="vr"><span class="vk">Z0</span><span class="vv" style="color:#ef4444">${v.z0.toFixed(2)}</span></div>
-    <div class="vr"><span class="vk">Z1</span><span class="vv" style="color:#f59e0b">${v.z1.toFixed(2)}</span></div>
-    <div class="vr"><span class="vk">Z2</span><span class="vv" style="color:#93c5fd">${v.z2.toFixed(2)}</span></div>
-    <div class="vr"><span class="vk">Hors</span><span class="vv" style="color:#22c55e">${v.hors.toFixed(2)}</span></div>`;
-}
+
+// Un tap sur un bouton / une fiche du HUD ne doit pas, en plus, sélectionner un appareil derrière
+(function(){
+  const root=document.getElementById('scrAR');
+  if(root) root.addEventListener('beforexrselect', e=>{
+    if(e.target && e.target.closest && e.target.closest('button,.ar-card,.ar-settings,.ar-rail,.ar-top')) e.preventDefault();
+  });
+})();
