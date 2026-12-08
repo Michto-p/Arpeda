@@ -35,6 +35,14 @@ Plan à l'échelle façon logiciel d'architecte : murs à l'épaisseur réelle (
 - **Confort** : annuler/refaire 100 niveaux (`Ctrl+Z` / `Ctrl+Y`), copier/coller, `Suppr`, flèches, molette + `Espace` pour la vue, `?` pour la liste des raccourcis.
 - **Onglets** : Plan, 3D, Vérification (score et rapport), Exercice.
 
+### Volumes en RA : des solides à la forme réelle
+
+Les volumes NF C 15-100 sont de vrais solides translucides avec arêtes (`js/ar-volumes.js`), coupés aux faces intérieures des murs et repérés par des étiquettes **V0 / V1 / V2** :
+- **baignoire, balnéo** : V0 = la cuve, V1 = prisme au-dessus jusqu'à 2,25 m, V2 = 60 cm autour, aux coins arrondis ;
+- **douche italienne** : V0 = receveur (10 cm), V1 = cylindre de 1,20 m autour du pommeau (qui se déplace avec lui), V2 = couronne jusqu'à 1,80 m.
+
+Les luminaires, VMC et appareillages sont dessinés à leurs dimensions réelles, sans tiges ni halos parasites.
+
 ### RA sur téléphone : interface et interactions
 
 L'écran RA suit trois étapes affichées en haut (**1 Point A → 2 À 1 m → 3 Explorer**), avec un bouton principal large et un message d'aide. Une fois le modèle ancré :

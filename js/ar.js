@@ -275,6 +275,28 @@ function arLegend(){
   l.style.display = (arAnchored && arLayers.zones && !hideZones()) ? 'flex' : 'none';
 }
 
+// Envoie les solides de volumes au GPU et crée les étiquettes V0/V1/V2 (HTML, positionnées chaque image)
+function arUploadVolumes(vz){
+  const parts=vz.parts.map(pt=>({zone:pt.zone, gl:mkM(arGL,new Float32Array(pt.mesh.v),new Uint16Array(pt.mesh.i)), edges:mkL(arGL,new Float32Array(pt.edges))}));
+  const host=document.getElementById('arLabels'); host.innerHTML='';
+  const labels=vz.labels.map(l=>{ const el=document.createElement('div'); el.className='ar-vl v'+l.zone; el.textContent=l.text; host.appendChild(el); return {...l, el}; });
+  return {parts, labels};
+}
+function arHideLabels(){ const h=document.getElementById('arLabels'); if(h) h.style.visibility='hidden'; }
+function arUpdateLabels(proj, viewM){
+  const host=document.getElementById('arLabels'); host.style.visibility='visible';
+  const W=document.getElementById('arCanvas').clientWidth, H=document.getElementById('arCanvas').clientHeight, M=AM.mul(proj,viewM);
+  for(const l of arZoneCells.labels){
+    const w=arWorldOf(l.x,l.y,l.h);
+    const cw=M[3]*w[0]+M[7]*w[1]+M[11]*w[2]+M[15];
+    if(cw<0.1){ l.el.style.display='none'; continue; }
+    const cx=(M[0]*w[0]+M[4]*w[1]+M[8]*w[2]+M[12])/cw, cy=(M[1]*w[0]+M[5]*w[1]+M[9]*w[2]+M[13])/cw;
+    if(Math.abs(cx)>1.1||Math.abs(cy)>1.1){ l.el.style.display='none'; continue; }
+    l.el.style.display='block';
+    l.el.style.transform=`translate(${((cx+1)/2*W).toFixed(1)}px,${((1-cy)/2*H).toFixed(1)}px) translate(-50%,-50%)`;
+  }
+}
+
 function arPlaceObj(){ arOnTap(); }
 function arReanchor(){
   arAnchored=false; arAnchorStep=0; arA=null; arB=null;
@@ -698,31 +720,6 @@ function arLoop(t,frame){
       }
     }
 
-    // ── ZONES NF C 15-100 ──
-    if(arLayers.zones && !hideZones()){
-      const ZH=2.25, STEP=0.20;
-      if(!arZoneCells){
-        arZoneCells=[];
-        const roomPoly = SC.walls.length && SC.walls[0].closed ? SC.walls[0].pts : null;
-        for(let mx=mnx; mx<mxx; mx+=STEP){
-          for(let mz=mny; mz<mxy; mz+=STEP){
-            const cx2=mx+STEP/2, cz2=mz+STEP/2;
-            if(roomPoly && !ptInPoly(cx2, cz2, roomPoly)) continue;
-            const z=getZone(cx2, cz2, 1.0);
-            if(z===1||z===2) arZoneCells.push({x:cx2, z:cz2, v:z});
-          }
-        }
-      }
-      for(const q of arZoneCells){
-        arBox(q.x, ZH/2, q.z, STEP*0.95, ZH, STEP*0.95, q.v===1?0.20:0.14, q.v===1?COL_Z1:COL_Z2);
-      }
-      // Z0 : empreintes rouges (tournées avec le sanitaire)
-      for(const s of SC.sanitaires){
-        const c=CAT_SAN[s.type]; if(!c?.genZone) continue;
-        arBoxS(s, 0, sanH(s)/2 + 0.005, 0, c.w*1.02, sanH(s)*1.02, c.d*1.02, 0.30, COL_Z0);
-      }
-    }
-
     // ── MEUBLES ──
     for(const m of SC.meubles){
       const c=CAT_MEUBLE[m.type]; if(!c) continue;
@@ -764,19 +761,29 @@ function arLoop(t,frame){
           continue;
         }
         const lamp = (e.type==='dcl'||e.type==='spot'||e.type==='hublot');
-        if(lamp && arLights){ arBox(e.x, e.h, e.y, 0.16, 0.05, 0.16, 1.0, [1,0.95,0.6]); arGlow(e.x,e.h,e.y,true); }
+        const lit = lamp && arLights;
+        if(lit) arGlow(e.x,e.h,e.y,true);
         if(arSel && arSel.kind==='el' && arSel.id===e.id){
           const pulse=0.30+0.18*Math.sin(arFrameN*0.12);
-          arBox(e.x, e.h, e.y, 0.30, 0.22, 0.30, pulse, [0.3,0.85,1]);
+          arBox(e.x, e.h, e.y, 0.34, 0.26, 0.34, pulse, [0.3,0.85,1]);
         }
-        // Boîtier principal
-        arBox(e.x, e.h, e.y, 0.10, 0.04, 0.10, 0.95, tint);
-        // Halo conformité
-        arBox(e.x, e.h+0.005, e.y, 0.16, 0.005, 0.16, ok?0.45:0.75, tint);
-        // Tige verticale jusqu'au sol
-        arBox(e.x, e.h/2, e.y, 0.015, e.h, 0.015, ok?0.35:0.6, tint);
+        // Luminaire / VMC : corps réaliste (dimensions réelles), liseré coloré = état de conformité
+        const dim = e.type==='vmc' ? [0.20,0.05,0.20] : e.type==='spot' ? [0.09,0.04,0.09] : e.type==='hublot' ? [0.28,0.10,0.28] : [0.26,0.05,0.26];
+        arBox(e.x, e.h, e.y, dim[0], dim[1], dim[2], 1.0, lit?[1,0.95,0.6]:[0.94,0.94,0.96]);
+        arBox(e.x, e.h-dim[1]/2-0.004, e.y, dim[0]*0.62, 0.008, dim[2]*0.62, 1.0, tint);
       }
     }
+
+    // ── VOLUMES NF C 15-100 : vrais solides (voir ar-volumes.js), translucides, avec arêtes ──
+    if(arLayers.zones && !hideZones()){
+      if(!arZoneCells) arZoneCells=arUploadVolumes(vzBuild());
+      const zM=AM.mul(baseM, AM.mul(AM.S(sc,1,sc), AM.T(-ox,0,-oz)));
+      arGL.depthMask(false);                                        // translucides : testés contre les objets, sans masquer les autres volumes
+      for(const pt of arZoneCells.parts) arDM(proj,viewM,zM,pt.gl,VZ_ALPHA[pt.zone],VZ_TINT[pt.zone]);
+      arGL.depthMask(true);
+      for(const pt of arZoneCells.parts){ const e=VZ_EDGE[pt.zone]; arDL(proj,viewM,zM,pt.edges,e[0],e[1],e[2],e[3]); }
+      if(view===pose.views[0]) arUpdateLabels(proj,viewM);
+    } else arHideLabels();
 
     if(arAnchorStep>=1 && arA){
       arDL(proj,viewM,AM.T(arA.x,arA.y+0.01,arA.z),arGeo.ret,0.2,1,0.5,1);
